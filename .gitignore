@@ -1,0 +1,26 @@
+# Virtual environment
+venv/
+ENV/
+env/
+
+# API keys and environment configurations
+.env
+
+# Python caching
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+
+# Temporary cloner repositories target
+repos/
+
+# Exported review reports
+reports/*.json
+reports/*.md
+reports/*.html
+
+# OS specific files
+.DS_Store
+Thumbs.db
