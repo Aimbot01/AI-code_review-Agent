@@ -3,7 +3,6 @@ import os
 import shutil
 import plotly.express as px
 import pandas as pd
-import json
 from dotenv import load_dotenv
 
 # Import our custom modules
@@ -103,28 +102,8 @@ st.markdown("""
         border-radius: 4px;
         border: 1px solid rgba(88, 166, 255, 0.4);
     }
-    .verify-badge {
-        background-color: #f0883e;
-        color: #ffffff;
-        font-weight: bold;
-        padding: 4px 8px;
-        border-radius: 4px;
-        font-size: 0.8rem;
-        display: inline-block;
-        box-shadow: 0 0 8px rgba(240, 136, 62, 0.6);
-        animation: pulse 2s infinite;
-    }
-    @keyframes pulse {
-        0% { opacity: 0.8; }
-        50% { opacity: 1; }
-        100% { opacity: 0.8; }
-    }
 </style>
 """, unsafe_allow_html=True)
-
-# Main title
-st.markdown('<div class="main-title">AI Code Review Agent</div>', unsafe_allow_html=True)
-st.markdown('<div class="sub-title">Expert automated static analysis, security auditing, and architectural reviews.</div>', unsafe_allow_html=True)
 
 # Initialize Session State
 if "scanned" not in st.session_state:
@@ -134,16 +113,16 @@ if "scan_results" not in st.session_state:
 if "summary" not in st.session_state:
     st.session_state.summary = ""
 
-# Sidebar - Configuration and Filters
+# Sidebar settings
 with st.sidebar:
-    st.image("https://img.icons8.com/nolan/96/shield.png", width=65)
+    st.image("https://img.icons8.com/nolan/96/shield.png", width=70)
     st.markdown("### Agent Configuration")
     
     # LLM Provider selection
     llm_provider = st.selectbox(
         "LLM Provider",
         ["Google Gemini", "OpenAI"],
-        index=1  # Default to OpenAI as requested
+        index=1  # Default to OpenAI since the user requested it!
     )
     
     # Dynamic Key Configurations
@@ -151,19 +130,23 @@ with st.sidebar:
         api_key_input = st.text_input(
             "Gemini API Key",
             value=os.getenv("GEMINI_API_KEY", ""),
-            type="password"
+            type="password",
+            help="Input your Google Gemini API Key. Will override .env key if provided."
         )
         if api_key_input:
             os.environ["GEMINI_API_KEY"] = api_key_input
+            
         model_options = ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-1.5-pro", "gemini-1.5-flash"]
     else:
         api_key_input = st.text_input(
             "OpenAI API Key",
             value=os.getenv("OPENAI_API_KEY", ""),
-            type="password"
+            type="password",
+            help="Input your OpenAI API Key. Will override .env key if provided."
         )
         if api_key_input:
             os.environ["OPENAI_API_KEY"] = api_key_input
+            
         model_options = ["gpt-4o-mini", "gpt-4o", "gpt-4-turbo", "o1-mini", "o3-mini"]
         
     model_choice = st.selectbox(
@@ -174,68 +157,65 @@ with st.sidebar:
     
     st.divider()
     
-    # Scan source selection
+    # Repository Mode Selection
     scan_source = st.radio(
-        "Scan Source Target",
+        "Scan Target Source",
         ["Remote GitHub URL", "Local Workspace Folder"],
-        index=0
+        index=1
     )
     
     repo_url = ""
     local_path = ""
     
     if scan_source == "Remote GitHub URL":
-        # Step 20: Add GitHub URL Input (Exactly as required)
-        repo_url = st.text_input("Enter GitHub Repository URL", value="https://github.com/pallets/flask")
+        repo_url = st.text_input(
+            "GitHub Repository URL",
+            value="https://github.com/pallets/flask",
+            placeholder="https://github.com/username/repo"
+        )
     else:
-        local_path = st.text_input("Local Folder Path", value=os.getcwd())
+        local_path = st.text_input(
+            "Local Folder Path",
+            value=os.getcwd(),
+            help="Select the exact directory to scan."
+        )
         
     st.divider()
     
-    # Scan parameters
     scan_mode = st.selectbox(
         "Review Specialization Focus",
         ["Comprehensive Review", "Security Audit", "Performance Optimization", "Style & Cleanliness"],
         index=0
     )
+    
+    # AST and Chunk Tuning
     chunk_size = st.slider("Max Chunker Line Size", 50, 400, 200, step=50)
-    max_files = st.slider("Max Files to Scan", 1, 100, 15, step=5)
+    max_files = st.slider("Max Files to Scan (safety limit)", 1, 100, 20, step=5)
     
-    # Step 23: Add Filters inside the Streamlit Sidebar
     st.divider()
-    st.markdown("### 📊 Sidebar Filters")
-    severity_filter = st.selectbox(
-        "Filter by Severity",
-        ["all", "high", "medium", "low"],
-        index=0,
-        help="Filters the issues displayed in the tables and lists."
-    )
     
-    category_filter = st.selectbox(
-        "Filter by Category",
-        ["all", "bug", "security", "performance", "maintainability", "style"],
-        index=0
-    )
-    
-    confidence_threshold = st.slider("Min Confidence Score", 0, 100, 0, step=10)
+    # Start scanning trigger
+    start_scan = st.button("🚀 Analyze Codebase", use_container_width=True)
 
-# Step 21: Add Analyze Button (Exactly as required)
-analyze_button = st.button("Analyze Repository", use_container_width=True)
+# Main container header
+st.markdown('<div class="main-title">AI Code Review Agent</div>', unsafe_allow_html=True)
+st.markdown('<div class="sub-title">Expert automated static analysis, security auditing, and architectural reviews utilizing OpenAI and Gemini.</div>', unsafe_allow_html=True)
 
 # Scan Execution Logic
-if analyze_button:
+if start_scan:
+    # Validate keys
     key_valid = True
     if llm_provider == "Google Gemini":
         if not os.environ.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY") == "your_gemini_api_key_here":
-            st.error("🔑 Error: Gemini API Key is missing. Please add it in the sidebar.")
+            st.error("🔑 Error: Gemini API Key is missing. Please add it to the sidebar or configure your `.env` file.")
             key_valid = False
     else:
         if not os.environ.get("OPENAI_API_KEY") or os.environ.get("OPENAI_API_KEY") == "your_openai_api_key_here":
-            st.error("🔑 Error: OpenAI API Key is missing. Please add it in the sidebar.")
+            st.error("🔑 Error: OpenAI API Key is missing. Please add it to the sidebar or configure your `.env` file.")
             key_valid = False
 
     if key_valid:
-        with st.spinner("⏳ Running the analysis pipeline..."):
+        with st.spinner("⏳ Preparing scan targets and setting up environment..."):
             # Target path resolution
             target_dir = ""
             if scan_source == "Remote GitHub URL":
@@ -243,7 +223,7 @@ if analyze_button:
                     st.error("Please enter a valid remote GitHub URL.")
                 else:
                     try:
-                        st.info(f"Cloning remote repository: {repo_url}...")
+                        st.info(f"Cloning {repo_url}...")
                         target_dir = clone_repository(repo_url)
                     except Exception as e:
                         st.error(f"Failed to clone repository: {e}")
@@ -254,16 +234,17 @@ if analyze_button:
                     target_dir = local_path
             
             if target_dir:
-                st.info("Scanning files...")
+                st.info(f"Scanning target path: `{target_dir}`...")
                 python_files = get_python_files(target_dir)
                 
                 if not python_files:
-                    st.warning("⚠️ No Python files (.py) found.")
+                    st.warning("⚠️ No Python files (.py) found in the selected target.")
                 else:
                     scanned_files = python_files[:max_files]
                     total_scanned = len(scanned_files)
                     
-                    st.info(f"Reviewing {total_scanned} files using {llm_provider}...")
+                    st.info(f"Analyzing {total_scanned} python files (ignoring excluded dirs) using {llm_provider}...")
+                    
                     progress_bar = st.progress(0)
                     all_issues = []
                     parsed_structures = {}
@@ -277,20 +258,20 @@ if analyze_button:
                     internal_mode = mode_map[scan_mode]
                     system_prompt = get_prompt_for_mode(internal_mode)
                     
-                    # Core Loop
+                    # File-by-file AST parsing + chunking + review loop
                     for index, file_path in enumerate(scanned_files):
                         rel_path = os.path.relpath(file_path, target_dir)
-                        st.write(f"🔍 Inspecting AST & reviewing: `{rel_path}`")
+                        st.write(f"🔍 Analyzing: `{rel_path}`")
                         
-                        # Parse
+                        # Phase 3: Parse
                         parsed_data = parse_python_file(file_path)
                         if parsed_data:
                             parsed_structures[rel_path] = parsed_data
                             
-                            # Chunk
+                            # Phase 4: Chunk
                             chunks = chunk_code(parsed_data["code"], parsed_data, chunk_size=chunk_size)
                             
-                            # Review
+                            # Phase 5 & 6: LLM Review
                             review_result = review_entire_file(
                                 file_path=rel_path,
                                 parsed_data=parsed_data,
@@ -302,23 +283,20 @@ if analyze_button:
                             
                             if "comments" in review_result:
                                 for comment in review_result["comments"]:
-                                    # Step 18: Store results conforming to the strict list/dict criteria
-                                    # { "file": file_path, "issue": issue, "severity": severity, "confidence": confidence }
-                                    comment["file"] = rel_path
                                     comment["rel_file"] = rel_path
                                     all_issues.append(comment)
                             elif "error" in review_result:
-                                st.warning(f"Skipped {rel_path}: {review_result['error']}")
+                                st.warning(f"Skipped review for {rel_path} due to error: {review_result['error']}")
                         else:
-                            st.warning(f"Failed to parse {rel_path} (Syntax errors).")
+                            st.warning(f"Failed to parse AST for {rel_path} (Possible syntax errors).")
                             
                         progress_bar.progress((index + 1) / total_scanned)
                         
-                    # Overarching executive overview
+                    # Executive overarching summary
                     st.write("📊 Generating executive overview summary...")
                     summary = generate_project_summary(all_issues, provider=llm_provider, model_name=model_choice)
                     
-                    # Store in session state
+                    # Save results to session state
                     st.session_state.scanned = True
                     st.session_state.scan_results = {
                         "issues": all_issues,
@@ -361,28 +339,10 @@ if st.session_state.scanned:
         score_color = "#f85149"
         score_desc = "Critical Action Required"
 
-    # Filter operations based on Step 23 Sidebar Filters
-    filtered_issues = []
-    for issue in issues:
-        sev = issue.get("severity", "low").lower()
-        cat = issue.get("category", "other").lower()
-        conf = int(issue.get("confidence", 100))
-        
-        # Apply filters
-        if severity_filter != "all" and sev != severity_filter:
-            continue
-        if category_filter != "all" and cat != category_filter:
-            continue
-        if conf < confidence_threshold:
-            continue
-            
-        filtered_issues.append(issue)
-
     # Layout Tabs
-    tab_overview, tab_table, tab_issues, tab_inspector, tab_export = st.tabs([
-        "📊 Codebase Overview",
-        "📋 Results Table",
-        "🛡️ Detailed Findings", 
+    tab_overview, tab_issues, tab_inspector, tab_export = st.tabs([
+        "📊 Codebase Overview", 
+        "🛡️ Identified Issues", 
         "🔍 Code Inspector", 
         "📥 Export Report"
     ])
@@ -391,6 +351,7 @@ if st.session_state.scanned:
     with tab_overview:
         st.markdown(f"#### Target: `{results['source']}` | Provider: **{scan_provider}** (`{scan_model}`)")
         
+        # Row 1: Metrics
         col1, col2, col3, col4 = st.columns(4)
         with col1:
             st.markdown(f"""
@@ -423,6 +384,7 @@ if st.session_state.scanned:
             
         st.divider()
         
+        # Row 2: Charts and Layouts
         col_summary, col_charts = st.columns([3, 2])
         
         with col_summary:
@@ -430,16 +392,15 @@ if st.session_state.scanned:
             st.markdown(st.session_state.summary)
             
         with col_charts:
-            # Step 25: Add Charts (using Plotly)
-            st.markdown("### 📈 Quality Distributions")
-            if filtered_issues:
-                df_charts = pd.DataFrame(filtered_issues)
+            st.markdown("### 📈 Codebase Analytics")
+            if issues:
+                df = pd.DataFrame(issues)
                 
-                # Chart 1: Severity Distribution
+                # Severity pie chart
                 fig_severity = px.pie(
-                    df_charts, 
+                    df, 
                     names="severity", 
-                    title="Severity Distribution",
+                    title="Issues by Severity",
                     color="severity",
                     color_discrete_map={"high": "#ff7b72", "medium": "#d29922", "low": "#58a6ff"},
                     hole=0.4
@@ -452,81 +413,91 @@ if st.session_state.scanned:
                 )
                 st.plotly_chart(fig_severity, use_container_width=True)
                 
-                # Chart 2: Confidence Distribution
-                fig_conf = px.histogram(
-                    df_charts,
-                    x="confidence",
-                    nbins=10,
-                    title="Confidence Score Distribution",
-                    labels={"confidence": "Confidence Rating (%)"},
-                    color_discrete_sequence=["#bc8cff"]
+                # Category bar chart
+                fig_cat = px.bar(
+                    df,
+                    x="category",
+                    color="severity",
+                    title="Recommendations by Category",
+                    color_discrete_map={"high": "#ff7b72", "medium": "#d29922", "low": "#58a6ff"},
+                    barmode="stack"
                 )
-                fig_conf.update_layout(
+                fig_cat.update_layout(
                     paper_bgcolor="rgba(0,0,0,0)",
                     plot_bgcolor="rgba(0,0,0,0)",
                     font_color="#c9d1d9",
-                    xaxis=dict(title="Confidence Score"),
+                    xaxis=dict(title="Category"),
                     yaxis=dict(title="Count")
                 )
-                st.plotly_chart(fig_conf, use_container_width=True)
+                st.plotly_chart(fig_cat, use_container_width=True)
             else:
-                st.info("No distribution charts available. Try relaxing your filters in the sidebar!")
+                st.info("No charts available because no code recommendations were generated.")
 
-    # Tab 2: Show Results Table (Step 22: pandas dataframe with exact columns)
-    with tab_table:
-        st.markdown("### 📋 Tabular Scan Results")
-        
-        if not filtered_issues:
-            st.warning("⚠️ No issues match the filters configured in the sidebar.")
-        else:
-            # Convert to DataFrame
-            df_table = pd.DataFrame(filtered_issues)
-            
-            # Step 22: Ensure exact columns: file, issue, severity, confidence
-            # Select columns. If others exist, display only the primary ones requested
-            df_display = df_table[["file", "issue", "severity", "confidence"]]
-            
-            # Show interactive pandas dataframe
-            st.dataframe(df_display, use_container_width=True)
-
-    # Tab 3: Detailed Findings
+    # Tab 2: Issues List
     with tab_issues:
-        st.markdown("### Detailed Finding Cards")
+        st.markdown("### Detailed Finding Reports")
         
-        if not filtered_issues:
-            st.success("🎉 No issues matching the filters.")
+        if not issues:
+            st.success("🎉 Outstanding work! The codebase scan did not discover any notable bugs, style errors, or security risks.")
         else:
+            # Filters
+            col_f1, col_f2, col_f3 = st.columns(3)
+            with col_f1:
+                severity_filter = st.multiselect(
+                    "Filter by Severity",
+                    options=["high", "medium", "low"],
+                    default=["high", "medium", "low"]
+                )
+            with col_f2:
+                categories = list(set(i.get("category", "other") for i in issues))
+                category_filter = st.multiselect(
+                    "Filter by Category",
+                    options=categories,
+                    default=categories
+                )
+            with col_f3:
+                search_query = st.text_input("🔍 Search issues", "")
+                
+            # Filter issues
+            filtered_issues = [
+                i for i in issues 
+                if i.get("severity", "low").lower() in severity_filter
+                and i.get("category", "other").lower() in category_filter
+                and (search_query.lower() in i.get("issue", "").lower() or search_query.lower() in i.get("file", "").lower())
+            ]
+            
+            st.markdown(f"Showing **{len(filtered_issues)}** of **{len(issues)}** issues:")
+            
             for idx, issue in enumerate(filtered_issues):
                 sev = issue.get("severity", "low").lower()
                 badge_class = f"severity-{sev}"
                 
-                # Step 24: Confidence Labels & Highlight Visually
-                confidence = int(issue.get("confidence", 100))
-                verify_label_html = ""
-                if confidence < 50:
-                    verify_label_html = ' <span class="verify-badge">⚠️ VERIFY THIS</span>'
-                
-                expander_title = f"[{sev.upper()}] {issue.get('rel_file')} (Line {issue.get('line')})"
+                expander_title = f"{issue.get('rel_file')} (Line {issue.get('line')}) | {issue.get('category').upper()}"
                 
                 with st.expander(expander_title):
                     st.markdown(f"""
-                    **File**: `{issue.get('rel_file')}` | **Line**: `{issue.get('line')}`  
-                    **Severity**: <span class="{badge_class}">{sev.upper()}</span> | **Confidence**: `{confidence}/100`{verify_label_html}  
+                    **File**: `{issue.get('rel_file')}`  
+                    **Line**: `{issue.get('line')}`  
+                    **Severity**: <span class="{badge_class}">{sev.upper()}</span> | **Confidence**: `{issue.get('confidence')}/10`  
                     **Category**: `{issue.get('category')}`  
                     """, unsafe_allow_html=True)
                     
-                    st.markdown("#### 🚨 Description")
+                    st.markdown("#### 🚨 Finding")
                     st.write(issue.get("issue"))
                     
-                    st.markdown("#### 💡 Suggested Action")
-                    st.code(issue.get("suggestion"), language="python")
+                    st.markdown("#### 💡 Suggested Fix")
+                    suggestion = issue.get("suggestion", "")
+                    if "```" in suggestion:
+                        st.markdown(suggestion)
+                    else:
+                        st.code(suggestion, language="python")
 
-    # Tab 4: Code Inspector
+    # Tab 3: Code Inspector
     with tab_inspector:
         st.markdown("### Interactive File Code Reviewer")
         
         if not parsed_structures:
-            st.info("No successfully parsed files.")
+            st.info("No successfully parsed files to inspect.")
         else:
             file_options = list(parsed_structures.keys())
             selected_file = st.selectbox("Select File to Inspect", file_options)
@@ -536,7 +507,7 @@ if st.session_state.scanned:
                 raw_code = file_data["code"]
                 code_lines = raw_code.splitlines()
                 
-                file_issues = [i for i in filtered_issues if i.get("rel_file") == selected_file]
+                file_issues = [i for i in issues if i.get("rel_file") == selected_file]
                 
                 issues_by_line = {}
                 for issue in file_issues:
@@ -554,10 +525,22 @@ if st.session_state.scanned:
                 with col_annotations:
                     st.markdown("#### 📝 Code Annotations")
                     if not file_issues:
-                        st.success("✨ Zero issues identified in this file matching the filters.")
+                        st.success("✨ Zero issues identified in this file.")
+                        
+                        st.markdown("##### AST Structural Data")
+                        st.markdown(f"**Functions Defined ({len(file_data['functions'])}):**")
+                        for fn in file_data["functions"]:
+                            st.markdown(f"- `{fn['name']}` (Line {fn['line']})")
+                        st.markdown(f"**Classes Defined ({len(file_data['classes'])}):**")
+                        for cls in file_data["classes"]:
+                            st.markdown(f"- `{cls['name']}` (Line {cls['line']})")
                     else:
+                        st.markdown(f"**{len(file_issues)} issues found in this file:**")
+                        
                         sorted_lines_with_issues = sorted(list(issues_by_line.keys()))
                         for line_num in sorted_lines_with_issues:
+                            line_title = f"Line {line_num}: `{code_lines[line_num-1].strip()[:35]}...`" if line_num <= len(code_lines) else f"Line {line_num}"
+                            
                             with st.container(border=True):
                                 st.markdown(f"**Line {line_num}**")
                                 if line_num <= len(code_lines):
@@ -566,26 +549,19 @@ if st.session_state.scanned:
                                 for iss in issues_by_line[line_num]:
                                     sev = iss.get('severity', 'low').lower()
                                     badge_html = f'<span class="severity-{sev}">{sev.upper()}</span>'
-                                    
-                                    confidence = int(iss.get("confidence", 100))
-                                    verify_label_html = ""
-                                    if confidence < 50:
-                                        verify_label_html = ' <span class="verify-badge">⚠️ VERIFY THIS</span>'
-                                        
-                                    st.markdown(f"**Finding ({badge_html}):** {iss.get('issue')}{verify_label_html}", unsafe_allow_html=True)
-                                    st.markdown(f"**Fix Suggestion:**")
+                                    st.markdown(f"**Finding ({badge_html}):** {iss.get('issue')}", unsafe_allow_html=True)
+                                    st.markdown(f"**Fix:**")
                                     st.code(iss.get('suggestion'), language="python")
 
-    # Tab 5: Export Reports (Step 26: Add Download Buttons)
+    # Tab 4: Export Reports
     with tab_export:
         st.markdown("### Export Code Review Report")
         
-        # Markdown Report Generation
         md_report = f"""# Code Review Quality Report - AI Code Review Agent
-**LLM Engine**: {scan_provider} ({scan_model})
+**LLM Provider**: {scan_provider} ({scan_model})
 **Overall Health Score**: {quality_score}% ({score_desc})
 **Files Scanned**: {results["total_files_scanned"]}
-**Total Issues Found**: {total_issues}
+**Total Issues Found**: {total_issues} (High: {high_severity_count}, Medium: {medium_severity_count}, Low: {low_severity_count})
 
 ---
 
@@ -597,13 +573,11 @@ if st.session_state.scanned:
 ## Detailed Findings
 """
         
-        for idx, i in enumerate(filtered_issues):
-            confidence = int(i.get("confidence", 100))
-            verify_badge = " [⚠️ VERIFY THIS]" if confidence < 50 else ""
+        for idx, i in enumerate(issues):
             md_report += f"""
 ### {idx+1}. [{i.get('severity', 'low').upper()}] {i.get('rel_file')} (Line {i.get('line')})
 - **Category**: {i.get('category')}
-- **Confidence**: {confidence}/100{verify_badge}
+- **Confidence**: {i.get('confidence')}/10
 - **Finding**: {i.get('issue')}
 - **Suggested Fix**:
 ```python
@@ -613,53 +587,63 @@ if st.session_state.scanned:
 ---
 """
         
-        # JSON Report Generation
-        json_report_dict = {
-            "metadata": {
-                "health_score": quality_score,
-                "provider": scan_provider,
-                "model": scan_model,
-                "total_issues": total_issues
-            },
-            "findings": [
-                {
-                    "file": i.get("rel_file"),
-                    "line": i.get("line"),
-                    "severity": i.get("severity"),
-                    "confidence": int(i.get("confidence", 100)),
-                    "issue": i.get("issue"),
-                    "suggestion": i.get("suggestion")
-                }
-                for i in filtered_issues
-            ]
-        }
-        json_report_str = json.dumps(json_report_dict, indent=2)
+        st.markdown("#### Report Preview")
+        st.text_area("Markdown Report Preview", md_report, height=300)
         
-        col_md, col_json = st.columns(2)
-        with col_md:
-            st.markdown("#### 📝 Markdown Report")
-            st.text_area("Markdown Preview", md_report, height=250)
+        col_d1, col_d2 = st.columns(2)
+        with col_d1:
             st.download_button(
-                label="📥 Download Markdown Report (.md)",
+                label="📥 Download Markdown Report",
                 data=md_report,
                 file_name="code_review_report.md",
-                mime="text/markdown",
-                use_container_width=True
+                mime="text/markdown"
             )
+        with col_d2:
+            html_report = f"""
+            <html>
+            <head>
+                <style>
+                    body {{ font-family: sans-serif; background-color: #0d1117; color: #c9d1d9; padding: 20px; }}
+                    h1 {{ color: #58a6ff; border-bottom: 1px solid #30363d; padding-bottom: 10px; }}
+                    h2 {{ color: #bc8cff; }}
+                    h3 {{ color: #ff7b72; }}
+                    pre {{ background-color: #161b22; padding: 15px; border-radius: 6px; border: 1px solid #30363d; color: #e6edf3; overflow-x: auto; }}
+                    .card {{ background-color: #161b22; border: 1px solid #30363d; padding: 15px; border-radius: 8px; margin-bottom: 20px; }}
+                </style>
+            </head>
+            <body>
+                <h1>AI Code Review Quality Report</h1>
+                <p><strong>LLM Engine</strong>: {scan_provider} ({scan_model})</p>
+                <p><strong>Codebase Quality Score</strong>: {quality_score}%</p>
+                <p><strong>Total Issues Found</strong>: {total_issues}</p>
+                <div class="card">
+                    <h2>Executive Summary</h2>
+                    {st.session_state.summary.replace('\n', '<br>')}
+                </div>
+                <h2>Detailed Recommendations</h2>
+            """
             
-        with col_json:
-            st.markdown("#### 🗃️ JSON Report")
-            st.text_area("JSON Preview", json_report_str, height=250)
+            for idx, i in enumerate(issues):
+                html_report += f"""
+                <div class="card">
+                    <h3>{idx+1}. [{i.get('severity', 'low').upper()}] {i.get('rel_file')} (Line {i.get('line')})</h3>
+                    <p><strong>Category</strong>: {i.get('category')} | <strong>Confidence</strong>: {i.get('confidence')}/10</p>
+                    <p><strong>Description</strong>: {i.get('issue')}</p>
+                    <p><strong>Fix Recommendation</strong>:</p>
+                    <pre><code>{i.get('suggestion')}</code></pre>
+                </div>
+                """
+            html_report += "</body></html>"
+            
             st.download_button(
-                label="📥 Download JSON Export (.json)",
-                data=json_report_str,
-                file_name="code_review_findings.json",
-                mime="application/json",
-                use_container_width=True
+                label="📥 Download HTML Report",
+                data=html_report,
+                file_name="code_review_report.html",
+                mime="text/html"
             )
 else:
     st.markdown("### Welcome to the Agent!")
-    st.info("👈 Use the left sidebar to configure your repository target (cloned Git repo or local folder) and LLM parameters, then click **Analyze Repository** to begin!")
+    st.info("👈 Use the left sidebar to configure your repository target (cloned Git repo or local folder) and LLM parameters, then click **Analyze Codebase** to begin!")
     
     col_f1, col_f2, col_f3 = st.columns(3)
     with col_f1:
